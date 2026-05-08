@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aim Trainer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #05050a;
+            --primary: #7c4dff;
+            --primary-glow: rgba(124, 77, 255, 0.5);
+            --secondary: #00e5ff;
+            --secondary-glow: rgba(0, 229, 255, 0.4);
+            --accent: #ff4081;
+            --text-main: #ffffff;
+            --text-muted: #a0a0c0;
+            --glass: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: crosshair;
+        }
+
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            opacity: 0.3;
+        }
+
+        .container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- UI OVERLAYS --- */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            background: radial-gradient(circle, rgba(10, 10, 20, 0.4) 0%, rgba(5, 5, 10, 0.9) 100%);
+            backdrop-filter: blur(8px);
+            transition: opacity 0.4s ease, visibility 0.4s;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        .card {
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            padding: 3rem;
+            border-radius: 24px;
+            text-align: center;
+            max-width: 500px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            animation: slideUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(40px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        h1 {
+            font-size: 3.5rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -1px;
+        }
+
+        p {
+            color: var(--text-muted);
+            margin-bottom: 2.5rem;
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, var(--primary), #6200ea);
+            color: white;
+            border: none;
+            padding: 1.2rem 3rem;
+            font-size: 1.2rem;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 10px 20px var(--primary-glow);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 15px 30px var(--primary-glow);
+        }
+
+        .btn:active {
+            transform: translateY(0) scale(0.98);
+        }
+
+        /* --- HUD --- */
+        #hud {
+            position: absolute;
+            top: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 3rem;
+            z-index: 5;
+            pointer-events: none;
+            background: var(--glass);
+            padding: 1rem 2.5rem;
+            border-radius: 100px;
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(4px);
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 1.5px;
+            margin-bottom: 2px;
+        }
+
+        .stat-value {
+            font-size: 1.4rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .lives-container {
+            display: flex;
+            gap: 8px;
+            margin-top: 5px;
+        }
+
+        .life-dot {
+            width: 8px;
+            height: 8px;
+            background-color: var(--accent);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--accent);
+            transition: opacity 0.3s, transform 0.3s;
+        }
+
+        .life-dot.lost {
+            opacity: 0.2;
+            transform: scale(0.5);
+            box-shadow: none;
+        }
+
+        /* --- GAME CANVAS --- */
+        #game-canvas {
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* --- RESULT SCREEN --- */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.5rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.03);
+            padding: 1.5rem;
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+        }
+
+        .stat-card .val {
+            font-size: 2rem;
+            font-weight: 800;
+            display: block;
+            margin-top: 5px;
+            color: var(--secondary);
+        }
+
+        .stat-card .lbl {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* --- SCREEN EFFECTS --- */
+        .shake {
+            animation: shake 0.4s cubic-bezier(.36, .07, .19, .97) both;
+        }
+
+        @keyframes shake {
+
+            10%,
+            90% {
+                transform: translate3d(-1px, 0, 0);
+            }
+
+            20%,
+            80% {
+                transform: translate3d(2px, 0, 0);
+            }
+
+            30%,
+            50%,
+            70% {
+                transform: translate3d(-4px, 0, 0);
+            }
+
+            40%,
+            60% {
+                transform: translate3d(4px, 0, 0);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="bg-canvas"></canvas>
+
+    <div class="container" id="app">
+        <!-- HUD -->
+        <div id="hud" class="hidden">
+            <div class="stat-item">
+                <div class="stat-label">Pontuação</div>
+                <div class="stat-value" id="score-val">0</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">Precisão</div>
+                <div class="stat-value" id="acc-val">100%</div>
+            </div>
+            <button class="btn" id="end-btn" style="padding: 0.5rem 1.2rem; font-size: 0.8rem; margin-left: 1rem; pointer-events: auto;">Finalizar Sessão</button>
+        </div>
+
+        <canvas id="game-canvas"></canvas>
+
+        <!-- START OVERLAY -->
+        <div id="start-overlay" class="overlay">
+            <div class="card">
+                <h1>AIM TRAINER</h1>
+                <button class="btn" id="start-btn">INICIAR</button>
+            </div>
+        </div>
+
+        <!-- GAME OVER OVERLAY -->
+        <div id="game-over-overlay" class="overlay hidden">
+            <div class="card">
+                <h1 style="color: var(--accent); background: none; -webkit-text-fill-color: var(--accent);">GAME OVER
+                </h1>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <span class="lbl">Pontuação Total</span>
+                        <span class="val" id="final-score">0</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="lbl">Precisão</span>
+                        <span class="val" id="final-acc">0%</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="lbl">Acertos Totais</span>
+                        <span class="val" id="final-hits">0</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="lbl">Tempo</span>
+                        <span class="val" id="final-time">0s</span>
+                    </div>
+                </div>
+                <button class="btn" id="restart-btn">Tentar Novamente</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const bgCanvas = document.getElementById('bg-canvas');
+        const bgCtx = bgCanvas.getContext('2d');
+
+        const startOverlay = document.getElementById('start-overlay');
+        const gameOverOverlay = document.getElementById('game-over-overlay');
+        const hud = document.getElementById('hud');
+
+        const scoreEl = document.getElementById('score-val');
+        const accEl = document.getElementById('acc-val');
+        const livesDots = document.querySelectorAll('.life-dot');
+
+        const finalScoreEl = document.getElementById('final-score');
+        const finalAccEl = document.getElementById('final-acc');
+        const finalHitsEl = document.getElementById('final-hits');
+        const finalTimeEl = document.getElementById('final-time');
+        const endBtn = document.getElementById('end-btn');
+
+        let width, height;
+        let targets = [];
+        let particles = [];
+        let gameActive = false;
+        let score = 0;
+        let hits = 0;
+        let attempts = 0;
+        let lives = 3;
+        let startTime;
+        let lastSpawnTime = 0;
+        let baseSpawnInterval = 800;
+        let minSpawnInterval = 300;
+        let spawnInterval = 800; // ms
+        let difficultyFactor = 1;
+
+        // Resize handler
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            bgCanvas.width = width;
+            bgCanvas.height = height;
+            drawBackground();
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function drawBackground() {
+            bgCtx.clearRect(0, 0, width, height);
+            bgCtx.strokeStyle = 'rgba(124, 77, 255, 0.1)';
+            bgCtx.lineWidth = 1;
+            const step = 60;
+            for (let x = 0; x < width; x += step) {
+                bgCtx.beginPath();
+                bgCtx.moveTo(x, 0);
+                bgCtx.lineTo(x, height);
+                bgCtx.stroke();
+            }
+            for (let y = 0; y < height; y += step) {
+                bgCtx.beginPath();
+                bgCtx.moveTo(0, y);
+                bgCtx.lineTo(width, y);
+                bgCtx.stroke();
+            }
+        }
+
+        class Target {
+            constructor() {
+                const margin = 100;
+                let validPos = false;
+                while (!validPos) {
+                    this.x = margin + Math.random() * (width - margin * 2);
+                    this.y = margin + Math.random() * (height - margin * 2);
+
+                    // Avoid HUD area (Top center)
+                    const hudWidth = 500;
+                    const hudHeight = 150;
+                    const isInHudX = this.x > (width / 2 - hudWidth / 2) && this.x < (width / 2 + hudWidth / 2);
+                    const isInHudY = this.y < hudHeight;
+                    
+                    if (!(isInHudX && isInHudY)) {
+                        validPos = true;
+                    }
+                }
+                this.radius = 0;
+                this.maxRadius = 30 + Math.random() * 20;
+                this.growing = true;
+                this.growthSpeed = (0.3 + Math.random() * 0.3) * difficultyFactor;
+                this.decaySpeed = (0.12 + Math.random() * 0.12) * difficultyFactor;
+                this.opacity = 0;
+                this.id = Date.now() + Math.random();
+            }
+
+            update() {
+                if (this.growing) {
+                    this.radius += this.growthSpeed;
+                    this.opacity = Math.min(1, this.radius / (this.maxRadius * 0.5));
+                    if (this.radius >= this.maxRadius) {
+                        this.growing = false;
+                    }
+                } else {
+                    this.radius -= this.decaySpeed;
+                    this.opacity = Math.max(0, this.radius / this.maxRadius);
+                    if (this.radius <= 0) {
+                        return false; // Time out
+                    }
+                }
+                return true;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.opacity;
+
+                // Outer glow
+                const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius * 1.5);
+                gradient.addColorStop(0, 'rgba(0, 229, 255, 0.4)');
+                gradient.addColorStop(1, 'rgba(124, 77, 255, 0)');
+
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Main circle
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = '#00e5ff';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Inner core
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * 0.3, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            isHit(mx, my) {
+                const dx = this.x - mx;
+                const dy = this.y - my;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                return distance < this.radius + 5;
+            }
+        }
+
+        class Particle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.size = Math.random() * 4 + 1;
+                this.speedX = (Math.random() - 0.5) * 8;
+                this.speedY = (Math.random() - 0.5) * 8;
+                this.color = Math.random() > 0.5 ? '#7c4dff' : '#00e5ff';
+                this.life = 1.0;
+                this.decay = Math.random() * 0.02 + 0.01;
+            }
+
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.life -= this.decay;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function createExplosion(x, y) {
+            for (let i = 0; i < 15; i++) {
+                particles.push(new Particle(x, y));
+            }
+        }
+
+        function loseLife() {
+            document.body.classList.add('shake');
+            setTimeout(() => document.body.classList.remove('shake'), 400);
+        }
+
+        function updateLivesUI() {
+            livesDots.forEach((dot, index) => {
+                if (index >= lives) dot.classList.add('lost');
+                else dot.classList.remove('lost');
+            });
+        }
+
+        function updateHUD() {
+            scoreEl.textContent = score;
+            const accuracy = attempts === 0 ? 100 : Math.round((hits / attempts) * 100);
+            accEl.textContent = `${accuracy}%`;
+        }
+
+        function spawnTarget() {
+            // High chance to spawn multiple targets as score increases to maintain density
+            const multiSpawnChance = 0.3 + Math.min(0.6, score / 10000);
+            const count = (Math.random() < multiSpawnChance) ? 2 : 1;
+
+            for (let i = 0; i < count; i++) {
+                targets.push(new Target());
+            }
+
+            lastSpawnTime = performance.now();
+
+            // Very slow scaled difficulty
+            spawnInterval = Math.max(300, baseSpawnInterval - (score / 50));
+            difficultyFactor = 1 + (score / 25000);
+        }
+
+        function loop(timestamp) {
+            if (!gameActive) return;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Spawning
+            if (timestamp - lastSpawnTime > spawnInterval) {
+                spawnTarget();
+            }
+
+            // Update & Draw Targets
+            for (let i = targets.length - 1; i >= 0; i--) {
+                const t = targets[i];
+                if (!t.update()) {
+                    targets.splice(i, 1);
+                    loseLife();
+                    continue;
+                }
+                t.draw();
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.update();
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                } else {
+                    p.draw();
+                }
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (!gameActive) return;
+
+            attempts++;
+            let hitFound = false;
+            const mx = e.clientX;
+            const my = e.clientY;
+
+            for (let i = targets.length - 1; i >= 0; i--) {
+                const t = targets[i];
+                if (t.isHit(mx, my)) {
+                    hits++;
+                    score += 100;
+                    createExplosion(t.x, t.y);
+                    targets.splice(i, 1);
+                    hitFound = true;
+                    break;
+                }
+            }
+
+            if (!hitFound) {
+                loseLife();
+            }
+
+            updateHUD();
+        });
+
+        function startGame() {
+            gameActive = true;
+            score = 0;
+            hits = 0;
+            attempts = 0;
+            lives = 3;
+            targets = [];
+            particles = [];
+            difficultyFactor = 1;
+            spawnInterval = baseSpawnInterval;
+            startTime = Date.now();
+
+            updateLivesUI();
+            updateHUD();
+
+            startOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            hud.classList.remove('hidden');
+
+            lastSpawnTime = performance.now();
+            requestAnimationFrame(loop);
+        }
+
+        function endGame() {
+            gameActive = false;
+            const endTime = Date.now();
+            const duration = Math.floor((endTime - startTime) / 1000);
+            const accuracy = attempts === 0 ? 100 : Math.round((hits / attempts) * 100);
+
+            finalScoreEl.textContent = score;
+            finalAccEl.textContent = `${accuracy}%`;
+            finalHitsEl.textContent = hits;
+            finalTimeEl.textContent = `${duration}s`;
+
+            gameOverOverlay.classList.remove('hidden');
+            hud.classList.add('hidden');
+        }
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        endBtn.addEventListener('click', endGame);
+
+    </script>
+</body>
+
+</html>
